@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VECTRA</title></head>
+<body>
+<canvas id="gl"></canvas>
+<header id="hud">
+  <div class="brand"><b>VECTRA</b><span>Spatial hardware inspection</span></div>
+  <div class="status"><span id="pill" class="pill">IDLE</span><select id="variant"></select></div>
+</header>
+<div id="label"></div><div id="cursor"></div>
+<div id="pip"><canvas id="pipc" width="320" height="240"></canvas><video id="cam" playsinline muted></video></div>
+<aside id="drawer">
+  <nav class="tabs"><button data-t="specs" class="on">Specs</button><button data-t="ai">Inspector</button><button data-t="chain">Provenance</button></nav>
+  <section id="t-specs"></section><section id="t-ai" hidden></section><section id="t-chain" hidden></section>
+  <p class="demo">Demo data. Specs and ledger records are simulated.</p>
+</aside>
+<footer id="dock">
+  <button id="b-reset">Reset <kbd>R</kbd></button>
+  <button id="b-explode">Explode <kbd>E</kbd></button>
+  <input id="slider" type="range" min="0" max="1" step="0.001" value="0" aria-label="Explode">
+  <button id="b-mode">Studio <kbd>1-3</kbd></button>
+  <button id="b-hands">Hands <kbd>H</kbd></button>
+  <button id="b-pip">Cam <kbd>C</kbd></button>
+  <button id="b-help">?</button>
+</footer>
+<div id="help" hidden>
+  <p><b>Two open palms</b> Move to orbit, twist to roll.</p>
+  <p><b>Two fists</b> Pull apart to explode, bring together to rebuild. Push toward the camera to push the model back, pull toward you to bring it closer.</p>
+  <p><b>One fist</b> Push or pull toward the camera to zoom. Swipe fast left or right to reset view and explosion.</p>
+  <p><b>One hand, open</b> Point to hover a part. Pinch to grab it, then move it any direction, nearer or farther.</p>
+  <p><b>Mouse</b> Drag orbit, right-drag pan, wheel zoom, click select. Drop a .glb to load it.</p>
+</div>
+<div id="modal" hidden><div class="card" id="modalc"></div></div>
+<script type="module" src="/src/main.js"></script>
+</body></html>
