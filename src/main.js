@@ -43,7 +43,6 @@ function apply(o, now) {
       if (o.explode != null) scene.setExplode(o.explode); if (o.dist != null) scene.setDist(o.dist);
       pill = `EXPLODING ${Math.round(scene.getExplode() * 100)}%`; break;
     case 'FIST1': if (o.dist != null) scene.setDist(o.dist); pill = 'ZOOM'; break;
-    case 'BUNCH': pill = 'RESET: SWIPE SIDEWAYS'; break;
     case 'GRAB':
       if (grabbed && o.grab) scene.moveOff(grabbed, off0, o.grab.dx, o.grab.dy, o.grab.dz);
       pill = grabbed ? 'PART GRABBED' : 'PINCH: AIM AT A PART FIRST'; break;

@@ -3,10 +3,10 @@ import { HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 // Tuning knobs. If a pose is misread, the PIP shows the detected pose under each hand.
 const T = {
   OPEN: 1.55, FIST: 1.25,
-  PINCH_ON: 0.50, PINCH_OFF: 0.75, IDX_EXT: 1.15,   // looser: fingers only need to get close
-  BUNCH: 0.65, BUNCH_OFF: 0.90,                     // all fingertips within this many palm-widths of the thumb tip
-  HOLD: { IDLE: 3, POINT: 3, GRAB: 2, BUNCH: 3, ROTATE: 5, EXPLODE: 5, FIST1: 5 },
-  SWIPE_DX: 0.25, SWIPE_MS: 500, SWIPE_COOLDOWN: 1200,
+  PINCH_ON: 0.50, PINCH_OFF: 0.75, IDX_EXT: 1.15,
+  HOLD: { IDLE: 3, POINT: 3, GRAB: 2, ROTATE: 5, EXPLODE: 5, FIST1: 5 },
+  CLAP_MS: 500, CLAP_FROM: 3.2, CLAP_TO: 2.2,       // hand gap (in palm widths): was >FROM, now <TO, within CLAP_MS
+  CLAP_COOLDOWN: 1200, CLAP_MUTE: 400,              // after a clap, orbit is ignored for this long
   EXPLODE_GAIN: 0.28, CLOSE0: 1.8, CLOSE1: 3.0,
   ZOOM_DEAD: 0.08, ZOOM_GAIN: 1.6, DEPTH_DEAD: 0.04, DEPTH_K: 1.8,
 };
@@ -30,7 +30,7 @@ const dead = (v, dz) => (Math.abs(v) > dz ? v - Math.sign(v) * dz : 0);
 export class Gestures {
   constructor(video, api) {
     this.video = video; this.api = api; this.on = false; this.aspect = 1.333;
-    this.mode = 'IDLE'; this.cand = 'IDLE'; this.cnt = 0; this.base = null; this.hist = []; this.cool = 0;
+    this.mode = 'IDLE'; this.cand = 'IDLE'; this.cnt = 0; this.base = null; this.hist = []; this.cool = 0; this.mute = 0;
     this.f = { mx: new OneEuro(), my: new OneEuro(), r: new OneEuro(0.8, 3), w: new OneEuro(0.8, 3), a: new OneEuro(1, 4) };
     this.fc = { x: new OneEuro(1.5, 8), y: new OneEuro(1.5, 8) };
   }
@@ -54,7 +54,6 @@ export class Gestures {
     const cx = [0, 5, 9, 13, 17].reduce((s, i) => s + l[i].x, 0) / 5, cy = [0, 5, 9, 13, 17].reduce((s, i) => s + l[i].y, 0) / 5;
     return {
       pose: avg > T.OPEN ? 'OPEN' : avg < T.FIST ? 'FIST' : '-', idxR: ext[0], w, pinch: d(4, 8) / w,
-      avg, bunch: Math.max(d(4, 8), d(4, 12), d(4, 16), d(4, 20)) / w,
       pc: { x: (1 - cx) * A, y: cy },            // aspect-corrected, mirrored (for geometry)
       c: { x: 1 - cx, y: cy },                   // 0..1, mirrored (for screen mapping)
       idx: { x: 1 - l[8].x, y: l[8].y }, mid: { x: 1 - (l[4].x + l[8].x) / 2, y: (l[4].y + l[8].y) / 2 },
@@ -65,8 +64,7 @@ export class Gestures {
   decide(info) {
     const n = info.length; if (!n) return 'IDLE';
     if (n === 1) {
-      const h = info[0], holding = this.mode === 'GRAB', bunching = this.mode === 'BUNCH';
-      if (!holding && h.avg > T.FIST && h.bunch < (bunching ? T.BUNCH_OFF : T.BUNCH)) { h.pose = 'BUNCH'; return 'BUNCH'; }
+      const h = info[0], holding = this.mode === 'GRAB';
       if (h.idxR > (holding ? 1.1 : T.IDX_EXT) && h.pinch < (holding ? T.PINCH_OFF : T.PINCH_ON)) { h.pose = 'PINCH'; return 'GRAB'; }
       return h.pose === 'FIST' ? 'FIST1' : h.pose === 'OPEN' ? 'POINT' : 'IDLE';
     }
@@ -96,7 +94,7 @@ export class Gestures {
     const n = info.length, m = this.mode, f = this.f;
     if (!n) { Object.values(this.fc).forEach(x => x.reset()); return; }
 
-    if (n === 1 && m !== 'FIST1' && m !== 'BUNCH') {    // pointer ring: index tip, easing to pinch point
+    if (n === 1 && m !== 'FIST1') {                      // pointer ring: index tip, easing to pinch point
       const h = info[0]; out.prog = clamp((1 - h.pinch) / (1 - T.PINCH_ON), 0, 1);
       const px = h.idx.x + (h.mid.x - h.idx.x) * out.prog, py = h.idx.y + (h.mid.y - h.idx.y) * out.prog;
       const nx = this.fc.x.f(clamp((px - 0.1) / 0.8, 0, 1), now), ny = this.fc.y.f(clamp((py - 0.1) / 0.8, 0, 1), now);
@@ -115,13 +113,6 @@ export class Gestures {
       out.dist = this.zoom(lw);
     }
 
-    if (m === 'BUNCH' && n === 1) {                      // all fingertips together, swipe sideways = full reset
-      const h = info[0]; this.hist.push({ t: now, x: h.c.x, y: h.c.y });
-      while (now - this.hist[0].t > T.SWIPE_MS) this.hist.shift();
-      const a = this.hist[0], dx = h.c.x - a.x, dy = h.c.y - a.y;
-      if (now > this.cool && Math.abs(dx) > T.SWIPE_DX && Math.abs(dy) < Math.abs(dx) * 0.6) { out.swipe = true; this.cool = now + T.SWIPE_COOLDOWN; this.hist = []; }
-    }
-
     if (m === 'EXPLODE' && n === 2) {                    // two fists: spread = explode, push/pull = zoom
       const [a, b] = [...info].sort((p, q) => p.pc.x - q.pc.x), w = (a.w + b.w) / 2;
       const ratio = f.r.f(Math.hypot(b.pc.x - a.pc.x, b.pc.y - a.pc.y) / w, now), lw = f.w.f(Math.log(w), now);
@@ -131,8 +122,17 @@ export class Gestures {
       out.dist = this.zoom(lw);
     }
 
-    if (m === 'ROTATE' && n === 2) {                     // two open palms: orbit + roll
+    if (m === 'ROTATE' && n === 2) {                     // two open palms: orbit + roll, or clap = full reset
       const [a, b] = [...info].sort((p, q) => p.pc.x - q.pc.x);
+      const gap = Math.hypot(b.pc.x - a.pc.x, b.pc.y - a.pc.y) / ((a.w + b.w) / 2);   // distance between palms, in palm widths
+      this.hist.push({ t: now, g: gap });
+      while (now - this.hist[0].t > T.CLAP_MS) this.hist.shift();
+      if (now > this.cool && gap < T.CLAP_TO && Math.max(...this.hist.map(p => p.g)) > T.CLAP_FROM) {
+        out.swipe = true; this.cool = now + T.CLAP_COOLDOWN; this.mute = now + T.CLAP_MUTE; this.hist = []; this.base = null;
+        return;                                          // no rotation output on the clap frame
+      }
+      if (now < this.mute) { this.base = null; return; } // hands still moving after the clap: ignore, then re-baseline
+
       const mx = f.mx.f((a.pc.x + b.pc.x) / 2, now), my = f.my.f((a.pc.y + b.pc.y) / 2, now);
       let ang = Math.atan2(b.pc.y - a.pc.y, b.pc.x - a.pc.x); if (this.base) ang = this.raw + wrap(ang - this.raw);
       this.raw = ang; ang = f.a.f(ang, now);
