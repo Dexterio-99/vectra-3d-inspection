@@ -2,3 +2,4 @@
 dist
 .wrangler
 .DS_Store
+.env

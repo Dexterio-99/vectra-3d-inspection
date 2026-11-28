@@ -41,3 +41,6 @@ h2 { font: 700 22px var(--dot); letter-spacing: .05em; margin-bottom: 4px; } h3 
 #steps .done { color: var(--acc); } #steps .tx { color: var(--dim); font-size: 11px; word-break: break-all; }
 @media (max-width: 900px) { #drawer { top: auto; height: 38vh; width: auto; left: 12px; right: 12px; bottom: 76px; } #pip { display: none; } .brand b { font-size: 28px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.badge.ok { border-color: #3ddc84; } .badge.ok span, .badge a { color: #3ddc84; } .badge a { margin-top: 4px; }
+#t-chain button:disabled { opacity: .35; cursor: not-allowed; } #t-chain .row button { margin-top: 0; }
+#steps .err { color: #ff6b6b; } #steps a, .hash a { color: var(--fg); }

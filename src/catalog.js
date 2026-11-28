@@ -82,3 +82,4 @@ export async function askInspector(id, q, v) {
   const a = getPart(id).ai.find(x => x.q === q)?.a;
   return typeof a === 'function' ? a(v) : a || 'No guidance for that yet.';
 }
+PARTS.front_cover = PARTS.top_cover;
