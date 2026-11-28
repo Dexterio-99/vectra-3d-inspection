@@ -7,7 +7,7 @@ import { VARIANTS, getPart } from './catalog.js';
 const $ = s => document.querySelector(s);
 const scene = createScene($('#gl'));
 const MODES = [['studio', 'Studio'], ['blueprint', 'Blueprint'], ['xray', 'X-ray']];
-let variant = Object.keys(VARIANTS)[0], selected = null, hover = null, grabbed = null, off0 = null, mi = 0, flashUntil = 0;
+let variant = Object.keys(VARIANTS)[0], selected = null, hover = null, grabbed = null, off0 = null, mi = 0, flashUntil = 0, lastPick = 0;
 const g = new Gestures($('#cam'), { getExplode: scene.getExplode, getDist: scene.getDist });
 
 $('#variant').innerHTML = Object.keys(VARIANTS).map(v => `<option>${v}</option>`).join('');
@@ -27,7 +27,7 @@ async function toggleHands(on = !g.on) {
 function togglePip() { $('#pip').classList.toggle('off'); }
 
 function apply(o, now) {
-  ui.drawPip(g.video, o);
+  if (!$('#pip').classList.contains('off')) ui.drawPip(g.video, o);
   const cur = $('#cursor');
 
   if (o.engaged && o.mode === 'GRAB') {              // grab whatever was hovered when the pinch began
@@ -38,7 +38,8 @@ function apply(o, now) {
 
   let pill = null, hot = true;
   switch (o.mode) {
-    case 'ROTATE': scene.rotate(o.dYaw || 0, o.dPitch || 0); scene.roll(o.dRoll || 0); pill = 'GLOBE ORBIT'; break;
+    case 'ROTATE': scene.rotate(o.dYaw || 0, o.dPitch || 0); scene.roll(o.dRoll || 0);
+      pill = o.resetProg >= 1 ? 'RESET' : o.resetProg > 0 ? `HOLD TO RESET ${Math.round(o.resetProg * 100)}%` : 'GLOBE ORBIT'; break;
     case 'EXPLODE':
       if (o.explode != null) scene.setExplode(o.explode); if (o.dist != null) scene.setDist(o.dist);
       pill = `EXPLODING ${Math.round(scene.getExplode() * 100)}%`; break;
@@ -54,7 +55,7 @@ function apply(o, now) {
   if (o.cursor) {
     cur.style.display = 'block'; cur.classList.toggle('pinch', o.mode === 'GRAB');
     cur.style.transform = `translate(${(o.cursor.x * 0.5 + 0.5) * innerWidth}px,${(-o.cursor.y * 0.5 + 0.5) * innerHeight}px) scale(${1 - 0.45 * o.prog})`;
-    if (o.mode !== 'GRAB' && o.prog < 0.5) setHover(scene.pick(o.cursor));   // freeze hover once pinching starts
+    if (o.mode !== 'GRAB' && o.prog < 0.5 && now - lastPick > 60) { lastPick = now; setHover(scene.pick(o.cursor)); }   // freeze hover once pinching starts
   } else {
     cur.style.display = 'none';
     if (o.mode !== 'ROTATE' && o.mode !== 'EXPLODE') setHover(null);

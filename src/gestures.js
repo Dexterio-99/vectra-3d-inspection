@@ -4,9 +4,8 @@ import { HandLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 const T = {
   OPEN: 1.55, FIST: 1.25,
   PINCH_ON: 0.50, PINCH_OFF: 0.75, IDX_EXT: 1.15,
-  HOLD: { IDLE: 3, POINT: 3, GRAB: 2, ROTATE: 5, EXPLODE: 5, FIST1: 5 },
-  CLAP_MS: 500, CLAP_FROM: 3.2, CLAP_TO: 2.2,       // hand gap (in palm widths): was >FROM, now <TO, within CLAP_MS
-  CLAP_COOLDOWN: 1200, CLAP_MUTE: 400,              // after a clap, orbit is ignored for this long
+  HOLD: { IDLE: 4, POINT: 3, GRAB: 2, ROTATE: 5, EXPLODE: 5, FIST1: 5 },
+  RESET_ON: 2.3, RESET_OFF: 3.0, RESET_HOLD: 600,   // palm gap (in palm widths) to start / cancel; hold time in ms
   EXPLODE_GAIN: 0.28, CLOSE0: 1.8, CLOSE1: 3.0,
   ZOOM_DEAD: 0.08, ZOOM_GAIN: 1.6, DEPTH_DEAD: 0.04, DEPTH_K: 1.8,
 };
@@ -30,7 +29,7 @@ const dead = (v, dz) => (Math.abs(v) > dz ? v - Math.sign(v) * dz : 0);
 export class Gestures {
   constructor(video, api) {
     this.video = video; this.api = api; this.on = false; this.aspect = 1.333;
-    this.mode = 'IDLE'; this.cand = 'IDLE'; this.cnt = 0; this.base = null; this.hist = []; this.cool = 0; this.mute = 0;
+    this.mode = 'IDLE'; this.cand = 'IDLE'; this.cnt = 0; this.base = null; this.hist = []; this.near = false; this.spent = false;
     this.f = { mx: new OneEuro(), my: new OneEuro(), r: new OneEuro(0.8, 3), w: new OneEuro(0.8, 3), a: new OneEuro(1, 4) };
     this.fc = { x: new OneEuro(1.5, 8), y: new OneEuro(1.5, 8) };
   }
@@ -122,16 +121,17 @@ export class Gestures {
       out.dist = this.zoom(lw);
     }
 
-    if (m === 'ROTATE' && n === 2) {                     // two open palms: orbit + roll, or clap = full reset
+    if (m === 'ROTATE' && n === 2) {                     // two open palms: orbit + roll. Palms together and held = reset
       const [a, b] = [...info].sort((p, q) => p.pc.x - q.pc.x);
-      const gap = Math.hypot(b.pc.x - a.pc.x, b.pc.y - a.pc.y) / ((a.w + b.w) / 2);   // distance between palms, in palm widths
-      this.hist.push({ t: now, g: gap });
-      while (now - this.hist[0].t > T.CLAP_MS) this.hist.shift();
-      if (now > this.cool && gap < T.CLAP_TO && Math.max(...this.hist.map(p => p.g)) > T.CLAP_FROM) {
-        out.swipe = true; this.cool = now + T.CLAP_COOLDOWN; this.mute = now + T.CLAP_MUTE; this.hist = []; this.base = null;
-        return;                                          // no rotation output on the clap frame
+      const gap = Math.hypot(b.pc.x - a.pc.x, b.pc.y - a.pc.y) / ((a.w + b.w) / 2);
+      const was = this.near; this.near = was ? gap < T.RESET_OFF : gap < T.RESET_ON;
+      if (this.near) {
+        if (!was) this.nearT = now;
+        out.resetProg = clamp((now - this.nearT) / T.RESET_HOLD, 0, 1);
+        if (out.resetProg >= 1 && !this.spent) { out.swipe = true; this.spent = true; }
+        this.base = null; return;                        // hands together: never rotate
       }
-      if (now < this.mute) { this.base = null; return; } // hands still moving after the clap: ignore, then re-baseline
+      this.spent = false;
 
       const mx = f.mx.f((a.pc.x + b.pc.x) / 2, now), my = f.my.f((a.pc.y + b.pc.y) / 2, now);
       let ang = Math.atan2(b.pc.y - a.pc.y, b.pc.x - a.pc.x); if (this.base) ang = this.raw + wrap(ang - this.raw);
